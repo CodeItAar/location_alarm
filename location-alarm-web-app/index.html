@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WakeMeUp Bus Alarm</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      background: #f5f5f5;
+      color: #333;
+      transition: background-color 0.3s ease;
+    }
+
+    html {
+      background-color: #f5f5f5;
+    }
+
+    body.alarm-active {
+      background: #fef2f2;
+      animation: alarmFlash 0.5s infinite;
+    }
+
+    @keyframes alarmFlash {
+      0%, 100% {
+        background: #fef2f2;
+      }
+      50% {
+        background: #fee2e2;
+      }
+    }
+
+    header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 1.5rem 1rem;
+      text-align: center;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
+
+    header h1 {
+      font-size: 1.75rem;
+      font-weight: 600;
+      letter-spacing: -0.5px;
+    }
+
+    .container {
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .search-section {
+      background: white;
+      padding: 1.25rem;
+      border-radius: 12px;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+    }
+
+    .search-section label {
+      display: block;
+      font-size: 0.875rem;
+      font-weight: 500;
+      margin-bottom: 0.5rem;
+      color: #555;
+    }
+
+    .search-input-wrapper {
+      display: flex;
+      gap: 0.75rem;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      padding: 0.75rem 1rem;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: 1rem;
+      transition: border-color 0.2s;
+    }
+
+    input[type="text"]:focus {
+      outline: none;
+      border-color: #667eea;
+      box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    }
+
+    .map-section {
+      background: white;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+      height: 400px;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+    }
+
+    .button-section {
+      display: flex;
+      gap: 0.75rem;
+    }
+
+    button {
+      flex: 1;
+      padding: 0.875rem 1.5rem;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    .btn-primary {
+      background: #667eea;
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background: #5568d3;
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+
+    .btn-primary.tracking {
+      background: #ef4444;
+    }
+
+    .btn-primary.tracking:hover {
+      background: #dc2626;
+      box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4);
+    }
+
+    .status-badge {
+      display: inline-block;
+      padding: 0.375rem 0.75rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .status-badge.inactive {
+      background: #f0f0f0;
+      color: #666;
+    }
+
+    .status-badge.active {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .status-badge.alarm {
+      background: #fee2e2;
+      color: #991b1b;
+      animation: alarmPulse 0.6s infinite;
+    }
+
+    @keyframes alarmPulse {
+      0%, 100% {
+        opacity: 1;
+      }
+      50% {
+        opacity: 0.6;
+      }
+    }
+
+    #distanceDisplay {
+      background: white;
+      padding: 1rem;
+      border-radius: 8px;
+      border-left: 4px solid #667eea;
+      font-size: 0.95rem;
+    }
+
+    #distanceDisplay.close-proximity {
+      border-left-color: #ef4444;
+      background: #fef2f2;
+    }
+
+    @media (max-width: 480px) {
+      header h1 {
+        font-size: 1.5rem;
+      }
+
+      .container {
+        padding: 0.75rem;
+        gap: 1rem;
+      }
+
+      .map-section {
+        height: 300px;
+      }
+
+      button {
+        padding: 0.75rem 1rem;
+        font-size: 0.95rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>WakeMeUp Bus Alarm</h1>
+  </header>
+
+  <div class="container">
+    <div class="search-section">
+      <label for="locationInput">Search for a location:</label>
+      <div class="search-input-wrapper">
+        <input
+          type="text"
+          id="locationInput"
+          placeholder="Enter location or address..."
+          aria-label="Search for location"
+        />
+        <button class="btn-primary" id="searchBtn">Search</button>
+      </div>
+    </div>
+
+    <div class="map-section">
+      <div id="map"></div>
+    </div>
+
+    <div class="button-section">
+      <button class="btn-primary" id="trackingBtn">Start Tracking</button>
+      <button class="btn-primary" id="stopAlarmBtn" style="display: none; background: #ef4444;">Stop Alarm</button>
+    </div>
+
+    <div>
+      <span class="status-badge inactive" id="statusBadge">Inactive</span>
+      <div id="distanceDisplay" style="display: none; margin-top: 0.75rem;">
+        Distance to destination: <strong id="distanceValue">--</strong> m
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // Initialize map with default center
+    const map = L.map('map').setView([40.7128, -74.0060], 13);
+
+    // Add OpenStreetMap tile layer
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors',
+      maxZoom: 19,
+    }).addTo(map);
+
+    // State management
+    let isTracking = false;
+    let isAlarmActive = false;
+    let userMarker = null;
+    let destinationMarker = null;
+    let locationWatchId = null;
+    let alarmOscillators = [];
+    let alarmGains = [];
+    let audioContext = null;
+
+    const trackingBtn = document.getElementById('trackingBtn');
+    const stopAlarmBtn = document.getElementById('stopAlarmBtn');
+    const statusBadge = document.getElementById('statusBadge');
+    const searchBtn = document.getElementById('searchBtn');
+    const locationInput = document.getElementById('locationInput');
+    const distanceDisplay = document.getElementById('distanceDisplay');
+    const distanceValue = document.getElementById('distanceValue');
+
+    // Get initial user location on page load
+    function initializeUserLocation() {
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            const { latitude, longitude } = position.coords;
+            updateUserLocation(latitude, longitude);
+          },
+          (error) => {
+            console.error('Geolocation error:', error);
+            alert('Unable to access your location. Please enable location permissions.');
+          }
+        );
+      } else {
+        alert('Geolocation is not supported by your browser.');
+      }
+    }
+
+    // Update user location on map
+    function updateUserLocation(latitude, longitude) {
+      // Remove existing user marker
+      if (userMarker) {
+        map.removeLayer(userMarker);
+      }
+
+      // Create new user marker with blue icon
+      userMarker = L.circleMarker([latitude, longitude], {
+        radius: 8,
+        fillColor: '#667eea',
+        color: '#fff',
+        weight: 3,
+        opacity: 1,
+        fillOpacity: 0.8,
+      })
+        .addTo(map)
+        .bindPopup('Your location');
+
+      // Center map on user location
+      map.setView([latitude, longitude], 15);
+    }
+
+    // Start real-time location tracking
+    function startTracking() {
+      if (navigator.geolocation) {
+        locationWatchId = navigator.geolocation.watchPosition(
+          (position) => {
+            const { latitude, longitude } = position.coords;
+            updateUserLocation(latitude, longitude);
+            
+            // If destination is set, check distance
+            if (destinationMarker) {
+              checkProximity(latitude, longitude);
+            }
+          },
+          (error) => {
+            console.error('Tracking error:', error);
+            alert('Error tracking location. Stopping tracking.');
+            stopTracking();
+          },
+          {
+            enableHighAccuracy: true,
+            timeout: 10000,
+            maximumAge: 0,
+          }
+        );
+      }
+    }
+
+    // Stop real-time location tracking
+    function stopTracking() {
+      if (locationWatchId !== null) {
+        navigator.geolocation.clearWatch(locationWatchId);
+        locationWatchId = null;
+      }
+    }
+
+    // Calculate distance between two coordinates (Haversine formula)
+    function calculateDistance(lat1, lon1, lat2, lon2) {
+      const R = 6371000; // Earth's radius in meters
+      const dLat = ((lat2 - lat1) * Math.PI) / 180;
+      const dLon = ((lon2 - lon1) * Math.PI) / 180;
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos((lat1 * Math.PI) / 180) *
+          Math.cos((lat2 * Math.PI) / 180) *
+          Math.sin(dLon / 2) *
+          Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return R * c; // Distance in meters
+    }
+
+    // Check if user is within proximity of destination
+    function checkProximity(userLat, userLon) {
+      const destLatLng = destinationMarker.getLatLng();
+      const distanceInMeters = calculateDistance(userLat, userLon, destLatLng.lat, destLatLng.lng);
+
+      // Update distance display
+      distanceValue.textContent = Math.round(distanceInMeters);
+      distanceDisplay.style.display = 'block';
+
+      // Update distance display styling based on proximity
+      if (distanceInMeters < 500) {
+        distanceDisplay.classList.add('close-proximity');
+        if (!isAlarmActive) {
+          triggerAlarm();
+        }
+      } else {
+        distanceDisplay.classList.remove('close-proximity');
+        if (isAlarmActive && distanceInMeters > 500) {
+          // Optionally stop alarm when user moves away
+          // stopAlarm();
+        }
+      }
+    }
+
+    // Initialize audio context
+    function initAudioContext() {
+      if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      return audioContext;
+    }
+
+    // Play repeating alarm sound
+    function playAlarmSound() {
+      const ctx = initAudioContext();
+
+      // Create multiple oscillators for a richer alarm sound
+      for (let i = 0; i < 2; i++) {
+        const oscillator = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        oscillator.connect(gain);
+        gain.connect(ctx.destination);
+
+        // Alternate frequencies for a more attention-grabbing sound
+        oscillator.frequency.value = i === 0 ? 800 : 1200;
+        oscillator.type = 'square';
+
+        gain.gain.setValueAtTime(0.3, ctx.currentTime);
+
+        oscillator.start(ctx.currentTime);
+        oscillator.stop(ctx.currentTime + 0.3);
+
+        alarmOscillators.push(oscillator);
+        alarmGains.push(gain);
+      }
+    }
+
+    // Trigger alarm with visual and audio feedback
+    function triggerAlarm() {
+      if (isAlarmActive) return; // Prevent multiple triggers
+
+      isAlarmActive = true;
+      console.log('[v0] Alarm triggered - user within 500m of destination');
+
+      // Update UI
+      document.body.classList.add('alarm-active');
+      statusBadge.textContent = 'Alarm Active';
+      statusBadge.classList.remove('inactive', 'active');
+      statusBadge.classList.add('alarm');
+      
+      trackingBtn.style.display = 'none';
+      stopAlarmBtn.style.display = 'block';
+
+      // Start repeating alarm sound (every 0.5 seconds)
+      const alarmInterval = setInterval(() => {
+        if (isAlarmActive) {
+          playAlarmSound();
+        } else {
+          clearInterval(alarmInterval);
+        }
+      }, 500);
+
+      // Play initial alarm sound
+      playAlarmSound();
+    }
+
+    // Stop alarm
+    function stopAlarm() {
+      isAlarmActive = false;
+      console.log('[v0] Alarm stopped');
+
+      // Stop all oscillators
+      alarmOscillators.forEach(osc => {
+        try {
+          osc.stop();
+        } catch (e) {
+          // Oscillator already stopped
+        }
+      });
+      alarmOscillators = [];
+      alarmGains = [];
+
+      // Reset UI
+      document.body.classList.remove('alarm-active');
+      statusBadge.textContent = 'Active';
+      statusBadge.classList.remove('alarm');
+      statusBadge.classList.add('active');
+      
+      trackingBtn.style.display = 'block';
+      stopAlarmBtn.style.display = 'none';
+    }
+
+    // Toggle tracking
+    trackingBtn.addEventListener('click', () => {
+      if (!destinationMarker) {
+        alert('Please set a destination first by clicking on the map or searching for a location.');
+        return;
+      }
+
+      isTracking = !isTracking;
+
+      if (isTracking) {
+        trackingBtn.textContent = 'Stop Tracking';
+        trackingBtn.classList.add('tracking');
+        statusBadge.textContent = 'Active';
+        statusBadge.classList.remove('inactive');
+        statusBadge.classList.add('active');
+        distanceDisplay.style.display = 'block';
+
+        startTracking();
+      } else {
+        trackingBtn.textContent = 'Start Tracking';
+        trackingBtn.classList.remove('tracking');
+        statusBadge.textContent = 'Inactive';
+        statusBadge.classList.add('inactive');
+        statusBadge.classList.remove('active');
+        distanceDisplay.style.display = 'none';
+
+        stopTracking();
+        stopAlarm();
+      }
+    });
+
+    // Stop alarm button
+    stopAlarmBtn.addEventListener('click', stopAlarm);
+
+    // Handle map clicks to place destination marker
+    map.on('click', (e) => {
+      const { lat, lng } = e.latlng;
+
+      // Remove existing destination marker
+      if (destinationMarker) {
+        map.removeLayer(destinationMarker);
+      }
+
+      // Create destination marker (red icon)
+      destinationMarker = L.marker([lat, lng], {
+        icon: L.icon({
+          iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
+          shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+          iconSize: [25, 41],
+          iconAnchor: [12, 41],
+          popupAnchor: [1, -34],
+          shadowSize: [41, 41],
+        }),
+      })
+        .addTo(map)
+        .bindPopup('Destination set')
+        .openPopup();
+
+      console.log(`Destination marker placed at: ${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+    });
+
+    // Search location functionality
+    searchBtn.addEventListener('click', searchLocation);
+    locationInput.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') {
+        searchLocation();
+      }
+    });
+
+    function searchLocation() {
+      const location = locationInput.value.trim();
+      if (!location) return;
+
+      // Using OpenStreetMap Nominatim API
+      fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(location)}`)
+        .then((response) => response.json())
+        .then((data) => {
+          if (data.length > 0) {
+            const result = data[0];
+            const { lat, lon } = result;
+
+            // Place destination marker at searched location
+            if (destinationMarker) {
+              map.removeLayer(destinationMarker);
+            }
+
+            destinationMarker = L.marker([parseFloat(lat), parseFloat(lon)], {
+              icon: L.icon({
+                iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
+                shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+                iconSize: [25, 41],
+                iconAnchor: [12, 41],
+                popupAnchor: [1, -34],
+                shadowSize: [41, 41],
+              }),
+            })
+              .addTo(map)
+              .bindPopup(location)
+              .openPopup();
+
+            map.setView([parseFloat(lat), parseFloat(lon)], 15);
+          } else {
+            alert('Location not found. Please try another search.');
+          }
+        })
+        .catch((error) => console.error('Search error:', error));
+    }
+
+    // Initialize user location when page loads
+    window.addEventListener('load', initializeUserLocation);
+  </script>
+</body>
+</html>
